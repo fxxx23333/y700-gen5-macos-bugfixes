@@ -22,3 +22,7 @@
 5. [解决权限弹窗确认重启与StatusTrio功耗读取适配](./解决权限弹窗确认重启与StatusTrio功耗读取适配/README.md)
    - 排查并规避 `v0.2.8`（`acm_fastsim=1` 无 SEP）在系统设置触发 GUI 管理员密码弹窗确认时硬重启的问题，提供通用无弹窗底层授权脚本（直接写 `TCC.db` + `/Library/LaunchDaemons/` 按需注册）。
    - 为 **Status Trio** 提供 `AppleSmartBattery`（`PowerTelemetryData`）硬件功耗遥测补丁与一键部署脚本，解决无 `AppleSMC` 导致的功耗读数为空问题，完整恢复菜单栏瓦数、输入/电池/系统功率信息条与功率流图。
+
+6. [控制中心旁路供电GUI（充电上限硬件直供开关）](./控制中心旁路供电GUI（充电上限硬件直供开关）/README.md)
+   - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
+   - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
