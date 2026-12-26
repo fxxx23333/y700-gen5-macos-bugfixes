@@ -26,3 +26,7 @@
 6. [控制中心旁路供电GUI（充电上限硬件直供开关）](./控制中心旁路供电GUI（充电上限硬件直供开关）/README.md)
    - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
    - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
+
+7. [轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）](./轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）/README.md)
+   - 基于开源 **SwiftBar** + 纯 Shell 插件 `baldur-status.5s.sh`（5 秒刷新、零 `top` 调用、免装 Xcode Command Line Tools），替代高发热监控工具，直接解析 `AppleSmartBattery` 真实功耗（64 位补码转有符号）、`Sm8750Thermal`（2P/6E 频率、核心/壳温与限频状态）及 `AGXAccelerator`（Adreno 840v2 频率/占用/温度），动态适配 12GB / 16GB 机型。
+   - 配套最小权限 `sudoers.d` 白名单脚本 `baldur-status-ctl` 与免编译 JXA 刷新率切换工具 `baldur-set-hz`，支持在菜单栏无密码弹窗一键切换三档温控、刷新率及重启回安卓，并规避了 SwiftBar v2.1.x 增量刷新导致二级菜单变灰的问题。
