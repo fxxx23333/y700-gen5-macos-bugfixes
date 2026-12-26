@@ -23,15 +23,23 @@ chmod 755 /usr/local/bin/baldur-set-hz
 
 echo "==> [2/6] 写入系统级配置文件: /etc/baldur_power_policy.conf"
 cat > /etc/baldur_power_policy.conf << 'CEOF'
-# Y700 Gen 5 macOS Power & Refresh Rate Linkage Policy
-# AC Default: thermal_profile=0 (Balanced), 165 Hz, uncapped
-# Battery Quiet: thermal_profile=2 (Quiet), 120 Hz, uncapped
-# Manual Low Power Mode (lowpowermode=1): 120 Hz (locked), thermal_profile=2 (Quiet), Extreme CPU cap (1.11 / 1.38 GHz) + activity downgrade
+# Y700 Gen 5 macOS Dynamic Power & Refresh Rate Linkage Policy
+# AC Thermal-Adaptive (EXT=Yes, LPM=0, 165 Hz, uncapped):
+#   skin <  45 C (enter < 43 C) : AC_PERF  -> thermal_profile=1 (Performance: 95 C / 52 C)
+#   skin 45..50 C               : AC_BAL   -> thermal_profile=0 (Balanced: 90 C / 48 C)
+#   skin >= 50 C (exit  < 47 C) : AC_QUIET -> thermal_profile=2 (Quiet: 80 C / 43 C)
+# Battery Quiet (EXT=No, LPM=0) : thermal_profile=2 (Quiet), 120 Hz, uncapped
+# Manual Low Power Mode (LPM=1) : thermal_profile=2 (Quiet), 120 Hz (locked), Extreme cap (1.11 / 1.38 GHz)
 AC_HZ=165
 BAT_QUIET_HZ=120
 LPM_HZ=120
 LPM_CAP0_KHZ=1113600
 LPM_CAP1_KHZ=1382400
+AC_THERMAL_ADAPTIVE=1
+AC_SKIN_PERF_EXIT_MC=45000
+AC_SKIN_PERF_ENTER_MC=43000
+AC_SKIN_QUIET_ENTER_MC=50000
+AC_SKIN_QUIET_EXIT_MC=47000
 POLL_INTERVAL=2
 CEOF
 chmod 644 /etc/baldur_power_policy.conf
@@ -90,20 +98,74 @@ sysctl -w machdep.sm8750_wifi_ps=1 >/dev/null 2>&1 || true
 echo "==> [5/6] 安装三档电源联动守护进程: local.baldur.power-auto"
 cat > /usr/local/sbin/baldur-power-auto.sh << 'PEOF'
 #!/bin/sh
-# Y700 Gen 5 macOS 3-Mode Dynamic Power Policy Daemon
+# Y700 Gen 5 macOS Dynamic Power Policy Daemon (with 3-Tier AC Thermal-Adaptive Turbo)
 # Modes:
-#   AC_DEFAULT : ExternalConnected=Yes & lowpowermode=0 -> thermal_profile=0, uncapped
-#   BAT_QUIET  : ExternalConnected=No  & lowpowermode=0 -> thermal_profile=2, uncapped
-#   MANUAL_LPM : lowpowermode=1                         -> thermal_profile=2, CPU soft cap + activity downgrade
+#   AC_PERF    : EXT=Yes, LPM=0, skin < 45 C (hysteresis < 43 C) -> thermal_profile=1 (Performance), uncapped
+#   AC_BAL     : EXT=Yes, LPM=0, 45 C <= skin < 50 C             -> thermal_profile=0 (Balanced), uncapped
+#   AC_QUIET   : EXT=Yes, LPM=0, skin >= 50 C (exit < 47 C)      -> thermal_profile=2 (Quiet), uncapped
+#   BAT_QUIET  : EXT=No,  LPM=0                                  -> thermal_profile=2 (Quiet), uncapped
+#   MANUAL_LPM : LPM=1                                           -> thermal_profile=2 (Quiet), CPU cap + activity downgrade
 # Touch /tmp/baldur_power_manual to pause automatic switching.
 
 [ -f /etc/baldur_power_policy.conf ] && . /etc/baldur_power_policy.conf
 : "${LPM_CAP0_KHZ:=1113600}"
 : "${LPM_CAP1_KHZ:=1382400}"
+: "${AC_THERMAL_ADAPTIVE:=1}"
+: "${AC_SKIN_PERF_EXIT_MC:=45000}"
+: "${AC_SKIN_PERF_ENTER_MC:=43000}"
+: "${AC_SKIN_QUIET_ENTER_MC:=50000}"
+: "${AC_SKIN_QUIET_EXIT_MC:=47000}"
 : "${POLL_INTERVAL:=2}"
 
 PREV_EXT=""
 LAST_MODE=""
+
+pick_ac_mode() {
+  skin="$1"
+  prev="$2"
+  if [ "$AC_THERMAL_ADAPTIVE" != "1" ]; then
+    echo "AC_BAL"
+    return
+  fi
+  case "$prev" in
+    AC_PERF)
+      if [ "$skin" -ge "$AC_SKIN_QUIET_ENTER_MC" ]; then
+        echo "AC_QUIET"
+      elif [ "$skin" -ge "$AC_SKIN_PERF_EXIT_MC" ]; then
+        echo "AC_BAL"
+      else
+        echo "AC_PERF"
+      fi
+      ;;
+    AC_BAL)
+      if [ "$skin" -ge "$AC_SKIN_QUIET_ENTER_MC" ]; then
+        echo "AC_QUIET"
+      elif [ "$skin" -lt "$AC_SKIN_PERF_ENTER_MC" ]; then
+        echo "AC_PERF"
+      else
+        echo "AC_BAL"
+      fi
+      ;;
+    AC_QUIET)
+      if [ "$skin" -lt "$AC_SKIN_PERF_ENTER_MC" ]; then
+        echo "AC_PERF"
+      elif [ "$skin" -lt "$AC_SKIN_QUIET_EXIT_MC" ]; then
+        echo "AC_BAL"
+      else
+        echo "AC_QUIET"
+      fi
+      ;;
+    *)
+      if [ "$skin" -ge "$AC_SKIN_QUIET_ENTER_MC" ]; then
+        echo "AC_QUIET"
+      elif [ "$skin" -ge "$AC_SKIN_PERF_EXIT_MC" ]; then
+        echo "AC_BAL"
+      else
+        echo "AC_PERF"
+      fi
+      ;;
+  esac
+}
 
 while true; do
   if [ ! -f /tmp/baldur_power_manual ]; then
@@ -116,18 +178,31 @@ while true; do
     LPM=$(pmset -g 2>/dev/null | awk '/lowpowermode/{print $2; exit}')
     [ -z "$LPM" ] && LPM=0
 
+    SKIN_MC=$(ioreg -rn Sm8750Thermal 2>/dev/null | awk -F' = ' '/"skin-mC"/{print $2; exit}')
+    case "$SKIN_MC" in
+      ''|*[!0-9]*) SKIN_MC=0 ;;
+    esac
+
     if [ "$LPM" = "1" ]; then
       MODE="MANUAL_LPM"
     elif [ "$EXT" = "Yes" ]; then
-      MODE="AC_DEFAULT"
+      MODE=$(pick_ac_mode "$SKIN_MC" "$LAST_MODE")
     else
       MODE="BAT_QUIET"
     fi
 
     if [ "$MODE" != "$LAST_MODE" ]; then
       case "$MODE" in
-        AC_DEFAULT)
+        AC_PERF)
+          sysctl -w kern.baldur_cpu.thermal_profile=1 kern.baldur_cpu.cap0_khz=0 kern.baldur_cpu.cap1_khz=0 >/dev/null 2>&1 || true
+          pmset -b displaysleep 3 >/dev/null 2>&1 || true
+          ;;
+        AC_BAL)
           sysctl -w kern.baldur_cpu.thermal_profile=0 kern.baldur_cpu.cap0_khz=0 kern.baldur_cpu.cap1_khz=0 >/dev/null 2>&1 || true
+          pmset -b displaysleep 3 >/dev/null 2>&1 || true
+          ;;
+        AC_QUIET)
+          sysctl -w kern.baldur_cpu.thermal_profile=2 kern.baldur_cpu.cap0_khz=0 kern.baldur_cpu.cap1_khz=0 >/dev/null 2>&1 || true
           pmset -b displaysleep 3 >/dev/null 2>&1 || true
           ;;
         BAT_QUIET)
@@ -139,7 +214,7 @@ while true; do
           pmset -b displaysleep 2 >/dev/null 2>&1 || true
           ;;
       esac
-      echo "$(date '+%F %T') mode: ${LAST_MODE:-INIT} -> $MODE (EXT=$EXT LPM=$LPM)"
+      echo "$(date '+%F %T') mode: ${LAST_MODE:-INIT} -> $MODE (EXT=$EXT LPM=$LPM skin=${SKIN_MC}mC)"
       LAST_MODE="$MODE"
     fi
   fi
