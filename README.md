@@ -5,8 +5,8 @@
 ## 收录目录
 
 1. [解决Wi-Fi速度低（由网卡100%占用导致）](./解决Wi-Fi速度低（由网卡100%占用导致）/README.md)
-   - 一键修复 `awdl0` 卡死在 100% 占空比抢占 WCN7860 射频导致上网极慢 / 超时的问题，并持久化关闭 Wi-Fi 省电。
-   - 实测下载速度：`0 B/s`（超时）→ **7.83 – 9.37 MB/s**。
+   - 修复 `awdl0` 卡死在 100% 占空比抢占 WCN7860 射频导致上网极慢 / 超时的问题，并持久化关闭 Wi-Fi 省电（实测下载速度：`0 B/s` → **7.83 – 9.37 MB/s**）。
+   - 提供两套并行方案（二选一，互切自动停用另一套）：**方案一 [`fix_wifi_awdl.sh`](./解决Wi-Fi速度低（由网卡100%占用导致）/fix_wifi_awdl.sh)**（彻底关停 `awdl0` 极致稳妥满速）；**方案二 [`fix_wifi_awdl_smart.sh`](./解决Wi-Fi速度低（由网卡100%占用导致）/fix_wifi_awdl_smart.sh)**（参考 [`juniorWee/y700-gen5-macos`](https://github.com/juniorWee/y700-gen5-macos) 驱动补丁思路，`en0` 流量最高优先、保留原生 AirDrop 并在传输结束 6 秒后自动回退）。
 
 2. [解决USB-OTG无响应（UEFI冷启动USB30电源域未开启）](./解决USB-OTG无响应（UEFI冷启动USB30电源域未开启）/README.md)
    - 解决脱离电脑线刷、从安卓直接重启进 macOS 时 `GCC_USB30_PRIM_GDSC` 处于折叠关闭状态（`0x0222f801`），导致 `Sm8750UsbHost` 报 `the core is not powered/clocked` 且外接键鼠/扩展坞无响应的问题。

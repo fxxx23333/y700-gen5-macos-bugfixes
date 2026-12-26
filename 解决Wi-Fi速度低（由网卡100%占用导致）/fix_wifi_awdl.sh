@@ -2,6 +2,9 @@
 set -euo pipefail
 
 LABEL="local.baldur.wifi-fix"
+CONFLICT_LABEL="local.baldur.wifi-awdl-smart"
+CONFLICT_PLIST="/Library/LaunchDaemons/${CONFLICT_LABEL}.plist"
+CONFLICT_SCRIPT="/usr/local/sbin/baldur-wifi-awdl-smart.sh"
 DAEMON_SCRIPT="/usr/local/sbin/baldur-wifi-fix.sh"
 PLIST_PATH="/Library/LaunchDaemons/${LABEL}.plist"
 
@@ -14,6 +17,13 @@ require_root() {
 
 cmd_install() {
   require_root install
+
+  if [ -f "$CONFLICT_PLIST" ] || launchctl print "system/${CONFLICT_LABEL}" >/dev/null 2>&1; then
+    echo "==> [0/4] 检测到方案二（${CONFLICT_LABEL}）正在安装/运行，先自动停用以避免冲突..."
+    launchctl bootout "system/${CONFLICT_LABEL}" 2>/dev/null || true
+    rm -f "$CONFLICT_PLIST" "$CONFLICT_SCRIPT" /var/run/baldur-wifi-awdl-smart.state /tmp/baldur_airdrop_boost
+  fi
+
   echo "==> [1/4] 写入守护脚本: $DAEMON_SCRIPT"
   mkdir -p /usr/local/sbin
   cat > "$DAEMON_SCRIPT" <<'EOS'
