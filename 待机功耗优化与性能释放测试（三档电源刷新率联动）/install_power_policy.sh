@@ -26,12 +26,12 @@ cat > /etc/baldur_power_policy.conf << 'CEOF'
 # Y700 Gen 5 macOS Power & Refresh Rate Linkage Policy
 # AC Default: thermal_profile=0 (Balanced), 165 Hz, uncapped
 # Battery Quiet: thermal_profile=2 (Quiet), 120 Hz, uncapped
-# Manual Low Power Mode (lowpowermode=1): 120 Hz (locked), thermal_profile=2 (Quiet), CPU soft cap + activity downgrade
+# Manual Low Power Mode (lowpowermode=1): 120 Hz (locked), thermal_profile=2 (Quiet), Extreme CPU cap (1.11 / 1.38 GHz) + activity downgrade
 AC_HZ=165
 BAT_QUIET_HZ=120
 LPM_HZ=120
-LPM_CAP0_KHZ=2200000
-LPM_CAP1_KHZ=2800000
+LPM_CAP0_KHZ=1113600
+LPM_CAP1_KHZ=1382400
 POLL_INTERVAL=2
 CEOF
 chmod 644 /etc/baldur_power_policy.conf
@@ -98,8 +98,8 @@ cat > /usr/local/sbin/baldur-power-auto.sh << 'PEOF'
 # Touch /tmp/baldur_power_manual to pause automatic switching.
 
 [ -f /etc/baldur_power_policy.conf ] && . /etc/baldur_power_policy.conf
-: "${LPM_CAP0_KHZ:=2200000}"
-: "${LPM_CAP1_KHZ:=2800000}"
+: "${LPM_CAP0_KHZ:=1113600}"
+: "${LPM_CAP1_KHZ:=1382400}"
 : "${POLL_INTERVAL:=2}"
 
 PREV_EXT=""
