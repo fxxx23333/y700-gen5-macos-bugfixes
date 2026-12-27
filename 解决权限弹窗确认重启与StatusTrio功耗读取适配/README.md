@@ -51,6 +51,9 @@ sudo ./grant_tcc_no_reboot.sh fix-status-trio
 - 菜单栏实时瓦数、电池详情页、三栏功率信息条（`输入 / 电池 / 系统`）及功率流图均正常显示真实硬件功耗（例如插电桌面静置实测 `System=5.26 W | Input=4.07 W | Battery=-1.19 W | Temp=24.1°C`）；
 - `StatusTrioPowerHelper` XPC 握手正常，可在 Status Trio 内直接切换低电量模式且与三档功耗联动策略协同工作。
 
+> **已知上游底层限制（`v0.2.9` 高压 PD/PPS 快充场景，已回报 [MiaM1ku/Y700-5th-Gen-macOS#6](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/issues/6)）**：
+> 当使用高压 PD/PPS 快充头（例如实测 `VBUS ≈ 8.13 V`）触发主板高压直充/电荷泵路径时，PMIC Buck 侧输入电流传感器 `IBUSMicroamps` 会归零为 `0`，导致内核 `BaldurPower` 发布的 `PowerTelemetryData.SystemPowerIn` 与 `SystemLoad` 暂时输出 `0 mW`（仅 `BatteryPower` 正常）。离电（电池供电）或切换普通 5V 充电器时可立即恢复完整整机功耗读数；待上游在 `baldurMode` 中补齐高压直充输入电流采样即可彻底解决。
+
 ---
 
 ## 三、如何应用补丁并重新编译安装 Status Trio

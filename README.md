@@ -25,7 +25,11 @@
 
 6. [控制中心旁路供电GUI（充电上限硬件直供开关）](./控制中心旁路供电GUI（充电上限硬件直供开关）/README.md)
    - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
-   - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
+   - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本（上游 PR：[MiaM1ku/Y700-5th-Gen-macOS#4](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/4)）。
+
+7. [Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）](./Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）/README.md)
+   - 补齐 Deskflow 跨设备共享键鼠缺失的 macOS 原生三指/四指触控板手势（调度中心、应用 Exposé、左右切换桌面空间、启动台、显示桌面），基于 `MultitouchSupport` + UDP + 原生 `CoreDockSendNotification`（微秒级响应）。
+   - 提供 Mac 发送端（`Deskflow+.app` + `com.local.deskflow-plus.plist`）与平板接收端（`gesture_receiver` + 无弹窗 `TCC.db` 授权 + `com.gesturebridge.receiver.plist`）双端一键编译与开机自启保活脚本。
 
 7. [解决UU远程开机闪退回安卓（纯主控模式防复发适配）](./解决UU远程开机闪退回安卓（纯主控模式防复发适配）/README.md)
    - 定位网易 UU 远程（`4.53.1`）在系统目录安装 `LimitLoadToSessionType=[LoginWindow, Aqua]` + `RunAtLoad` + `KeepAlive` 启动项（且即使 `controllable=false` 仍拉起 `UURemoteServer`），以及内嵌 `setuid root` 的 `UURemoteHelper.xpc` 每次启动 App 时无密码静默写回两个系统 plist 导致复发的根因。
