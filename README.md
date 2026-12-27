@@ -26,3 +26,7 @@
 6. [控制中心旁路供电GUI（充电上限硬件直供开关）](./控制中心旁路供电GUI（充电上限硬件直供开关）/README.md)
    - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
    - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
+
+7. [解决UU远程开机闪退回安卓（纯主控模式防复发适配）](./解决UU远程开机闪退回安卓（纯主控模式防复发适配）/README.md)
+   - 定位网易 UU 远程（`4.53.1`）在系统目录安装 `LimitLoadToSessionType=[LoginWindow, Aqua]` + `RunAtLoad` + `KeepAlive` 启动项（且即使 `controllable=false` 仍拉起 `UURemoteServer`），以及内嵌 `setuid root` 的 `UURemoteHelper.xpc` 每次启动 App 时无密码静默写回两个系统 plist 导致复发的根因。
+   - 提供一键纯主控适配与防复发脚本 `uu_pure_controller.sh`（剥离 `UURemoteHelper` 的 `setuid` 位并保持官方代码签名完整、移除并禁用两个系统启动项、保留 Clash/TUN 不变、支持一键回滚），实测进桌面后裸开 `UURemote.app` 即可正常主控且零开机风险。
