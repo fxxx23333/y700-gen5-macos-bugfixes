@@ -52,48 +52,19 @@ pmset -c lowpowermode 0 displaysleep 10 sleep 0 powernap 0 tcpkeepalive 0 proxim
 # 脱离电源：默认 Quiet（不强制开低电量模式，留给用户手动切换）
 pmset -b lowpowermode 0 displaysleep 3 sleep 10 powernap 0 tcpkeepalive 0 proximitywake 0 ttyskeepawake 0 lessbright 1
 
-echo "==> [4/6] 升级 Wi-Fi 省电满速守护脚本 (wifi_ps=1 + awdl0 down)"
-cat > /usr/local/sbin/baldur-wifi-fix.sh << 'WEOF'
-#!/bin/sh
-# Y700 Gen 5 Wi-Fi speed + standby power optimization:
-# 1. Enable Wi-Fi PS-poll power save (machdep.sm8750_wifi_ps=1, saves ~1.7W, 9+ MB/s verified with awdl0 down)
-# 2. Keep awdl0 down unless /tmp/allow_awdl exists (prevents 100% DutyCycle AWDL from starving en0)
-while true; do
-  if [ "$(sysctl -n machdep.sm8750_wifi_ps 2>/dev/null)" != "1" ]; then
-    sysctl -w machdep.sm8750_wifi_ps=1 >/dev/null 2>&1 || true
-  fi
-  if [ ! -f /tmp/allow_awdl ]; then
-    if ifconfig awdl0 2>/dev/null | head -n 1 | grep -q "<UP,"; then
-      ifconfig awdl0 down >/dev/null 2>&1 || true
-    fi
-  fi
-  sleep 5
-done
-WEOF
-chmod 755 /usr/local/sbin/baldur-wifi-fix.sh
-cat > /Library/LaunchDaemons/local.baldur.wifi-fix.plist << 'WPLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>local.baldur.wifi-fix</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/usr/local/sbin/baldur-wifi-fix.sh</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-</dict>
-</plist>
-WPLIST
-chown root:wheel /Library/LaunchDaemons/local.baldur.wifi-fix.plist
-chmod 644 /Library/LaunchDaemons/local.baldur.wifi-fix.plist
-launchctl bootout system/local.baldur.wifi-fix 2>/dev/null || true
-launchctl bootstrap system /Library/LaunchDaemons/local.baldur.wifi-fix.plist
-sysctl -w machdep.sm8750_wifi_ps=1 >/dev/null 2>&1 || true
+echo "==> [4/6] 配置 Wi-Fi 与 AirDrop 共存守护 (local.baldur.airdrop-coexist)"
+COEXIST_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）/fix_airdrop_coexist.sh"
+if [ -x "$COEXIST_SCRIPT" ] || [ -f "$COEXIST_SCRIPT" ]; then
+  bash "$COEXIST_SCRIPT" install
+elif [ -f /Library/LaunchDaemons/local.baldur.airdrop-coexist.plist ]; then
+  echo "    已检测到新版 local.baldur.airdrop-coexist，保留现有共存守护（不再覆盖安装旧版 wifi-fix）。"
+  launchctl bootout system/local.baldur.wifi-fix 2>/dev/null || true
+  rm -f /Library/LaunchDaemons/local.baldur.wifi-fix.plist /usr/local/sbin/baldur-wifi-fix.sh
+  sysctl -w machdep.sm8750_wifi_ps=1 >/dev/null 2>&1 || true
+else
+  echo "    未找到 fix_airdrop_coexist.sh，仅启用 machdep.sm8750_wifi_ps=1（请使用 fix_airdrop_coexist.sh 安装 Wi-Fi/AirDrop 共存守护）。"
+  sysctl -w machdep.sm8750_wifi_ps=1 >/dev/null 2>&1 || true
+fi
 
 echo "==> [5/6] 安装三档电源联动守护进程: local.baldur.power-auto"
 cat > /usr/local/sbin/baldur-power-auto.sh << 'PEOF'

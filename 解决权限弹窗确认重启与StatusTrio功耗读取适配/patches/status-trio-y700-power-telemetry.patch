@@ -28,10 +28,9 @@ index 6db7985..99b84dd 100644
  
      private static var daemonURL: URL {
 diff --git a/Sources/StatusTrioCore/Monitoring/SystemPowerReader.swift b/Sources/StatusTrioCore/Monitoring/SystemPowerReader.swift
-index fa7e9c9..eba463c 100644
 --- a/Sources/StatusTrioCore/Monitoring/SystemPowerReader.swift
 +++ b/Sources/StatusTrioCore/Monitoring/SystemPowerReader.swift
-@@ -79,7 +79,103 @@ struct SystemPowerReader: Sendable {
+@@ -79,7 +79,163 @@
                  smcType: raw.type, bytes: raw.bytes)
          }
          return readings
@@ -72,7 +71,7 @@ index fa7e9c9..eba463c 100644
 +            return Int64(bitPattern: num.uint64Value)
 +        }
 +
-+        let inputWatts: Double? = {
++        let rawInputWatts: Double? = {
 +            guard externalConnected, let mw = signedInt64(telemetry?["SystemPowerIn"]) else { return nil }
 +            let w = Double(mw) / 1_000.0
 +            return (w.isFinite && (0...500).contains(w)) ? w : nil
@@ -84,18 +83,50 @@ index fa7e9c9..eba463c 100644
 +            return (w.isFinite && abs(w) <= 500) ? w : nil
 +        }()
 +
-+        let systemLoadWatts: Double? = {
++        let rawSystemLoadWatts: Double? = {
 +            if let mw = signedInt64(telemetry?["SystemLoad"]) {
 +                let w = Double(mw) / 1_000.0
 +                if w.isFinite && (0...500).contains(w) { return w }
 +            }
-+            if externalConnected, let pin = inputWatts, let bp = batteryPowerWatts {
-+                return max(0, pin - bp)
++            return nil
++        }()
++
++        // On Y700 Gen 5 (baldur) during high-voltage PPS charge-pump fast charging,
++        // the PMIC buck IBUS ADC reads 0 uA so BaldurPower publishes SystemPowerIn=0
++        // and SystemLoad=0 while BatteryPower remains exact. Estimate system load from
++        // live Sm8750Thermal cluster clocks + display state only in that blind spot,
++        // and revert immediately to pure hardware rails whenever SystemPowerIn/Load > 0.
++        let ppsIbusBlindSpot = externalConnected
++            && (rawInputWatts ?? 0) <= 0.01
++            && (rawSystemLoadWatts ?? 0) <= 0.01
++
++        let systemLoadWatts: Double? = {
++            if let w = rawSystemLoadWatts, w > 0.01 {
++                return w
 +            }
-+            if let bp = batteryPowerWatts, bp < 0 {
++            if externalConnected, let pin = rawInputWatts, pin > 0.01, let bp = batteryPowerWatts {
++                let derived = pin - bp
++                if derived > 0.01 { return derived }
++            }
++            if !externalConnected, let bp = batteryPowerWatts, bp < 0 {
 +                return -bp
 +            }
-+            return nil
++            if ppsIbusBlindSpot {
++                return Self.estimateBaldurSystemLoadWatts()
++            }
++            return rawSystemLoadWatts
++        }()
++
++        let inputWatts: Double? = {
++            guard externalConnected else { return nil }
++            if let w = rawInputWatts, w > 0.01 {
++                return w
++            }
++            if ppsIbusBlindSpot, let load = systemLoadWatts {
++                let bp = batteryPowerWatts ?? 0
++                return max(0.1, bp + load)
++            }
++            return rawInputWatts
 +        }()
 +
 +        if system, let w = systemLoadWatts {
@@ -133,9 +164,37 @@ index fa7e9c9..eba463c 100644
 +            }
 +        }
 +        return readings
-     }
++    }
++
++    /// Calibrated live system-load estimate for Y700 Gen 5 (SM8850) used strictly when
++    /// high-voltage PPS charge-pump charging zeroes the buck IBUS ADC (SystemPowerIn=0).
++    static func estimateBaldurSystemLoadWatts() -> Double {
++        let baseWatts = Self.builtInPanelIsOn() ? 4.2 : 3.1
++        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("Sm8750Thermal"))
++        guard service != 0 else { return baseWatts }
++        defer { IOObjectRelease(service) }
++
++        var propsRef: Unmanaged<CFMutableDictionary>?
++        guard IORegistryEntryCreateCFProperties(service, &propsRef, kCFAllocatorDefault, 0) == KERN_SUCCESS,
++              let dict = propsRef?.takeRetainedValue() as? [String: Any] else {
++            return baseWatts
++        }
++
++        func mhz(_ key: String, fallback: Double) -> Double {
++            guard let num = dict[key] as? NSNumber else { return fallback }
++            let v = num.doubleValue
++            return v.isFinite && v > 0 ? v : fallback
++        }
++
++        let c0 = mhz("cpu0-current-mhz", fallback: 1000)
++        let c1 = mhz("cpu1-current-mhz", fallback: 1000)
++        let f0 = min(max((c0 - 384.0) / (3629.0 - 384.0), 0.0), 1.0)
++        let f1 = min(max((c1 - 768.0) / (4608.0 - 768.0), 0.0), 1.0)
++        return baseWatts + (f0 * f0 * 3.8) + (f1 * f1 * 3.2)
++    }
  
      static let batteryTemperatureKey: UInt32 = 0x54423054 // TB0T
+ 
 diff --git a/Sources/StatusTrioPowerHelper/ClientAuthorization.swift b/Sources/StatusTrioPowerHelper/ClientAuthorization.swift
 index 0fcec5c..52d0f4a 100644
 --- a/Sources/StatusTrioPowerHelper/ClientAuthorization.swift

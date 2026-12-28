@@ -1,5 +1,7 @@
 # 解决 Y700 五代刷 macOS 后 Wi-Fi 速度极慢 / 断流（由 `awdl0` 100% 占空比死循环导致）
 
+> **2026-12-27 统一共存升级说明**：旧版 `local.baldur.wifi-fix` 会每 5 秒强杀 `awdl0`，与隔空投送（AirDrop）直接冲突。本目录下的 `fix_wifi_awdl.sh` 与 `fix_wifi_awdl_smart.sh` **均已直接覆盖为新版统一共存脚本**（与 [`../解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）/fix_airdrop_coexist.sh`](../解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）/fix_airdrop_coexist.sh) 完全一致）：安装时会自动清理旧版 `local.baldur.wifi-fix` / `local.baldur.wifi-awdl-smart`，默认保持 `AIRDROP_READY`（支持免配对码隔空投送），并在 `en0` 大流量下载或 AirDrop 传输时自动切换 `wifi_ps=0` / `STA_BOOST` 保障满速与省电共存。
+
 适用设备：**联想拯救者 Y700 五代（`TB323FU` / `baldur`，高通 SM8850 + WCN7860）**，原生运行 macOS 27.3（`MiaM1ku/Y700-5th-Gen-macOS` `v0.2.7` / `v0.2.8` 及同内核版本）。
 
 > **2026-12-26 v1.1 功耗实测更新**：进一步实测证实，造成断流的主因完全在于 `awdl0` 100% 占空比死循环；只要保持 `awdl0 down`，**重新开启 `machdep.sm8750_wifi_ps=1`（Wi-Fi 省电）仍可维持 9.00–9.38 MB/s 满速，且待机整机功耗可立省约 1.71 W**。因此本脚本默认改为 `wifi_ps=1 + awdl0 down`（并保留 `--ps0` 可选参数）。

@@ -27,6 +27,18 @@
    - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
    - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
 
-7. [轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）](./轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）/README.md)
+7. [Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）](./Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）/README.md)
+   - 补齐 Deskflow 跨设备共享键鼠缺失的 macOS 原生三指/四指触控板手势（调度中心、应用 Exposé、左右切换桌面空间、启动台、显示桌面），基于 `MultitouchSupport` + UDP + 原生 `CoreDockSendNotification`（微秒级响应）。
+   - 提供 Mac 发送端（`Deskflow+.app` + `com.local.deskflow-plus.plist`）与平板接收端（`gesture_receiver` + 无弹窗 `TCC.db` 授权 + `com.gesturebridge.receiver.plist`）双端一键编译与开机自启保活脚本。
+
+8. [解决UU远程开机闪退回安卓（纯主控模式防复发适配）](./解决UU远程开机闪退回安卓（纯主控模式防复发适配）/README.md)
+   - 定位网易 UU 远程（`4.53.1`）在系统目录安装 `LimitLoadToSessionType=[LoginWindow, Aqua]` + `RunAtLoad` + `KeepAlive` 启动项（且即使 `controllable=false` 仍拉起 `UURemoteServer`），以及内嵌 `setuid root` 的 `UURemoteHelper.xpc` 每次启动 App 时无密码静默写回两个系统 plist 导致复发的根因。
+   - 提供一键纯主控适配与防复发脚本 `uu_pure_controller.sh`（剥离 `UURemoteHelper` 的 `setuid` 位并保持官方代码签名完整、移除并禁用两个系统启动项、保留 Clash/TUN 不变、支持一键回滚），实测进桌面后裸开 `UURemote.app` 即可正常主控且零开机风险。
+
+9. [解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）](./解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）/README.md)
+   - 对照一加 Pad 2 Pro（`yzddmr6/onepluspad-2pro-macos`）与 OPPO Pad Mini（`GuangYiDing/OPPO-Pad-Mini-macOS-Release`）并结合 Y700 实机日志，定位原生 AirDrop 无法发现的 4 层叠加根因：`PINPairingAirDrop` 默认开启、旧版 `wifi-fix` 强杀 `awdl0`、`KeyStoreStandIn` 缺失 `selector 43/142/150/23`、以及 Wi-Fi AWDL `peerHeard` 门控与蓝牙 `0xfe29` 二次开关扫描转译缺失。
+   - 提供现网一键修复与动态共存脚本 `fix_airdrop_coexist.sh`（实测已打通 Mac ↔ Y700 免配对码双向互传 + 动态 `wifi_ps=0` 提速与 `en0` 大流量自动抢占），并已将全套内核/驱动补丁（含 `PINPairingAirDrop=false`、`Sm8750Wifi` `peerHeard` 门控、`BaldurBtHciShim` `0xfd48..0xfd4e -> BT 5.0 ExtAdv` BLE 广播修复、`KeyStoreStandIn`）及宿主单测提交至上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#10](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/10)）  
+
+10.[轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）](./轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）/README.md)
    - 基于开源 **SwiftBar** + 纯 Shell 插件 `baldur-status.5s.sh`（5 秒刷新、零 `top` 调用、免装 Xcode Command Line Tools），替代高发热监控工具，直接解析 `AppleSmartBattery` 真实功耗（64 位补码转有符号）、`Sm8750Thermal`（2P/6E 频率、核心/壳温与限频状态）及 `AGXAccelerator`（Adreno 840v2 频率/占用/温度），动态适配 12GB / 16GB 机型。
    - 配套最小权限 `sudoers.d` 白名单脚本 `baldur-status-ctl` 与免编译 JXA 刷新率切换工具 `baldur-set-hz`，支持在菜单栏无密码弹窗一键切换三档温控、刷新率及重启回安卓，并规避了 SwiftBar v2.1.x 增量刷新导致二级菜单变灰的问题。

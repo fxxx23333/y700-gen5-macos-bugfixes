@@ -51,6 +51,12 @@ sudo ./grant_tcc_no_reboot.sh fix-status-trio
 - 菜单栏实时瓦数、电池详情页、三栏功率信息条（`输入 / 电池 / 系统`）及功率流图均正常显示真实硬件功耗（例如插电桌面静置实测 `System=5.26 W | Input=4.07 W | Battery=-1.19 W | Temp=24.1°C`）；
 - `StatusTrioPowerHelper` XPC 握手正常，可在 Status Trio 内直接切换低电量模式且与三档功耗联动策略协同工作。
 
+> **v1.1 补丁增强（适配 `v0.2.9` 45 W 高压 PPS 电荷泵快充盲区，详见上游 [MiaM1ku/Y700-5th-Gen-macOS#6](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/issues/6)）**：
+> 当使用高压 PD/PPS 快充头（例如实测 `8.91 V × 5.00 A = 45 W`，电池实充 `+36.31 W`）触发主板高压直充/电荷泵路径时，PMIC Buck 侧输入电流传感器 `IBUSMicroamps` 会归零为 `0`，导致内核 `BaldurPower` 发布的 `PowerTelemetryData.SystemPowerIn` 与 `SystemLoad` 暂时输出 `0 mW`（仅 `BatteryPower` 为真实硬件读数）。
+> 新版补丁在 `SystemPowerReader.swift` 中新增了**无感混合回退**：
+> - 只要硬件 `SystemPowerIn > 0` 或 `SystemLoad > 0`（离电、5V Buck 充电、或未来上游内核补齐高压输入电流采样），**严格使用 100% 原始硬件遥测**；
+> - 仅在检测到 `ExternalConnected = Yes` 且 `SystemPowerIn = 0`、`SystemLoad = 0` 的 PPS 盲区时，结合实时 `Sm8750Thermal` 双簇主频（`cpu0/cpu1-current-mhz`）与亮息屏状态动态估算整机负载，并按 `输入 = 实测电池充电功率 + 整机负载` 补全三栏功耗条与功率流图，确保 45 W 快充期间菜单栏与面板功耗不再空白或归零。
+
 ---
 
 ## 三、如何应用补丁并重新编译安装 Status Trio
