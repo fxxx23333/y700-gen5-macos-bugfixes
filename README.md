@@ -25,7 +25,7 @@
 
 6. [控制中心旁路供电GUI（充电上限硬件直供开关）](./控制中心旁路供电GUI（充电上限硬件直供开关）/README.md)
    - 基于 `v0.2.9+` 内核 `BaldurPower` 的 `baldur-charge-limit` 硬件旁路接口，在系统菜单栏 `baldur-osk` 控制中心中原生集成 Liquid Glass 风格「**旁路供电**」卡片（支持 `关闭 / 60% / 70% / 80% / 90%` 五档零 `sudo` 热切换、实时 `直供中 / 充电中 / 未接电源` 硬件状态回显、HUD 提示及重启自动恢复）。
-   - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本。
+   - 提供标准源码补丁、预编译 arm64 程序以及支持无损覆盖与一键回滚的部署脚本（上游 PR：[MiaM1ku/Y700-5th-Gen-macOS#4](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/4)）。
 
 7. [Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）](./Deskflow跨设备触控板手势桥接（Mac-Y700多指手势映射与开机自启）/README.md)
    - 补齐 Deskflow 跨设备共享键鼠缺失的 macOS 原生三指/四指触控板手势（调度中心、应用 Exposé、左右切换桌面空间、启动台、显示桌面），基于 `MultitouchSupport` + UDP + 原生 `CoreDockSendNotification`（微秒级响应）。
@@ -37,8 +37,8 @@
 
 9. [解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）](./解决隔空投送无法发现与Wi-Fi满速共存（PINPairing+AWDL驱动根因）/README.md)
    - 对照一加 Pad 2 Pro（`yzddmr6/onepluspad-2pro-macos`）与 OPPO Pad Mini（`GuangYiDing/OPPO-Pad-Mini-macOS-Release`）并结合 Y700 实机日志，定位原生 AirDrop 无法发现的 4 层叠加根因：`PINPairingAirDrop` 默认开启、旧版 `wifi-fix` 强杀 `awdl0`、`KeyStoreStandIn` 缺失 `selector 43/142/150/23`、以及 Wi-Fi AWDL `peerHeard` 门控与蓝牙 `0xfe29` 二次开关扫描转译缺失。
-   - 提供现网一键修复与动态共存脚本 `fix_airdrop_coexist.sh`（实测已打通 Mac ↔ Y700 免配对码双向互传 + 动态 `wifi_ps=0` 提速与 `en0` 大流量自动抢占），并已将全套内核/驱动补丁（含 `PINPairingAirDrop=false`、`Sm8750Wifi` `peerHeard` 门控、`BaldurBtHciShim` `0xfd48..0xfd4e -> BT 5.0 ExtAdv` BLE 广播修复、`KeyStoreStandIn`）及宿主单测提交至上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#10](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/10)）  
+   - 提供现网一键修复与动态共存脚本 `fix_airdrop_coexist.sh`（实测已打通 Mac ↔ Y700 免配对码双向互传 + 动态 `wifi_ps=0` 提速与 `en0` 大流量自动抢占），并已将全套内核/驱动补丁（含 `PINPairingAirDrop=false`、`Sm8750Wifi` `peerHeard` 门控、`BaldurBtHciShim` `0xfd48..0xfd4e -> BT 5.0 ExtAdv` BLE 广播修复、`KeyStoreStandIn`）及宿主单测提交至上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#10](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/10)）。
 
-10.[轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）](./轻量菜单栏硬件监控（SwiftBar+BaldurStatus免编译方案）/README.md)
-   - 基于开源 **SwiftBar** + 纯 Shell 插件 `baldur-status.5s.sh`（5 秒刷新、零 `top` 调用、免装 Xcode Command Line Tools），替代高发热监控工具，直接解析 `AppleSmartBattery` 真实功耗（64 位补码转有符号）、`Sm8750Thermal`（2P/6E 频率、核心/壳温与限频状态）及 `AGXAccelerator`（Adreno 840v2 频率/占用/温度），动态适配 12GB / 16GB 机型。
-   - 配套最小权限 `sudoers.d` 白名单脚本 `baldur-status-ctl` 与免编译 JXA 刷新率切换工具 `baldur-set-hz`，支持在菜单栏无密码弹窗一键切换三档温控、刷新率及重启回安卓，并规避了 SwiftBar v2.1.x 增量刷新导致二级菜单变灰的问题。
+10. [跨设备无损剪贴板桥接（Mac-Y700原始格式与文件直传+AES加密）](./跨设备无损剪贴板桥接（Mac-Y700原始格式与文件直传+AES加密）/README.md)
+    - 针对无 SEP 设备受 Apple IDS `VEN-PROD 6001` 阻断无法使用原生通用剪贴板（Universal Clipboard）的限制，提供零第三方依赖的纯原生 Swift（`AppKit` + `CryptoKit`）双向无损剪贴板桥接 `clip_bridge`（编译后 147 KB，RSS 5.5 MB，空闲单核 CPU ~0.10% / 0 网络发包）。
+    - 支持全量 `NSPasteboardItem` 原始 UTI 字节级无损镜像与访达 `public.file-url` 原文件无损直传（解决粘贴只出 `aaa.jpeg` 文件名问题，实测 SHA-256 完全一致）；采用单条 AES-256-GCM 双向 TCP 长连接（Mac 客户端主动连平板服务端），规避 macOS 27 未签名 CLI 出站局域网 `errno=65` 拦截。
