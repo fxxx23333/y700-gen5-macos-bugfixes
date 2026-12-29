@@ -58,11 +58,10 @@ install_gui() {
   fi
   echo "      Verified remote SHA-256: $remote_sha"
 
-  echo "[4/5] Patching unixnu.toml (timeout = 0 + Drivers/BaldurBootGui.efi)..."
+  echo "[4/5] Patching unixnu.toml (remove stock menu entries + timeout = 0 + Drivers/BaldurBootGui.efi)..."
   local tmp_in tmp_out
   tmp_in="$(mktemp)"
   tmp_out="$(mktemp)"
-  trap 'rm -f "$tmp_in" "$tmp_out"' EXIT
   adb pull /data/local/tmp/unixnu_cur.toml "$tmp_in" >/dev/null
 
   python3 - "$tmp_in" "$tmp_out" <<'PY'
@@ -70,6 +69,13 @@ import pathlib, re, sys
 
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 txt = re.sub(r'(?m)^timeout\s*=\s*\d+\s*$', 'timeout = 0', src)
+
+# Remove stock UniXNU menu entries (android / shutdown) so BaldurBootGui.efi is the sole boot picker
+parts = re.split(r'(?m)(?=^\[\[entry\]\]\s*$)', txt)
+header = parts[0]
+kept_entries = [p for p in parts[1:] if re.search(r'(?m)^id\s*=\s*"macos"\s*$', p)]
+if kept_entries:
+    txt = header + "".join(kept_entries)
 
 if 'Drivers/BaldurBootGui.efi' not in txt:
     anchor = '[[driver]]\npath = "Drivers/BaldurButtonsDxe.efi"\nconnect = true\n'
@@ -83,6 +89,7 @@ pathlib.Path(sys.argv[2]).write_text(txt, encoding="utf-8")
 PY
 
   adb push "$tmp_out" /data/local/tmp/unixnu_new.toml >/dev/null
+  rm -f "$tmp_in" "$tmp_out"
   adb shell "su -c '
     set -e
     cp /data/local/tmp/unixnu_new.toml /mnt/macos_esp/EFI/UniXNU/unixnu.toml
@@ -115,6 +122,8 @@ PY
       exit 1
     fi
     /data/adb/baldur-set-tries1 /dev/block/sde
+    sync
+    blockdev --flushbufs /dev/block/sde
     echo \"ALL_DEPLOYED_AND_ARMED\"
   '"
 }

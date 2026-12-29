@@ -139,6 +139,39 @@ typedef struct _EFI_GRAPHICS_OUTPUT_PROTOCOL {
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
 } EFI_GRAPHICS_OUTPUT_PROTOCOL;
 
+#define EFI_FILE_MODE_READ    0x0000000000000001ULL
+#define EFI_FILE_MODE_WRITE   0x0000000000000002ULL
+#define EFI_FILE_MODE_CREATE  0x8000000000000000ULL
+
+typedef struct _EFI_FILE_PROTOCOL EFI_FILE_PROTOCOL;
+struct _EFI_FILE_PROTOCOL {
+    uint64_t Revision;
+    EFI_STATUS (*Open)(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **NewHandle, CHAR16 *FileName, uint64_t OpenMode, uint64_t Attributes);
+    EFI_STATUS (*Close)(EFI_FILE_PROTOCOL *This);
+    EFI_STATUS (*Delete)(EFI_FILE_PROTOCOL *This);
+    EFI_STATUS (*Read)(EFI_FILE_PROTOCOL *This, UINTN *BufferSize, void *Buffer);
+    EFI_STATUS (*Write)(EFI_FILE_PROTOCOL *This, UINTN *BufferSize, void *Buffer);
+    EFI_STATUS (*GetPosition)(EFI_FILE_PROTOCOL *This, uint64_t *Position);
+    EFI_STATUS (*SetPosition)(EFI_FILE_PROTOCOL *This, uint64_t Position);
+    void *GetInfo;
+    void *SetInfo;
+    EFI_STATUS (*Flush)(EFI_FILE_PROTOCOL *This);
+};
+
+typedef struct _EFI_SIMPLE_FILE_SYSTEM_PROTOCOL EFI_SIMPLE_FILE_SYSTEM_PROTOCOL;
+struct _EFI_SIMPLE_FILE_SYSTEM_PROTOCOL {
+    uint64_t Revision;
+    EFI_STATUS (*OpenVolume)(EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *This, EFI_FILE_PROTOCOL **Root);
+};
+
+typedef struct {
+    uint32_t          Revision;
+    uint32_t          _pad;
+    EFI_HANDLE        ParentHandle;
+    void             *SystemTable;
+    EFI_HANDLE        DeviceHandle;
+} EFI_LOADED_IMAGE_PROTOCOL;
+
 typedef struct {
     EFI_TABLE_HEADER Hdr;                 /* +0x00 */
     void *RaiseTPL;                       /* +0x18 */
@@ -733,7 +766,7 @@ static void draw_full_scene(const Canvas *c, int selected, int ticks_left, int p
 
     /* Bottom controls legend */
     draw_text_centered(c, CANVAS_W / 2, 1730,
-        "VOL+ / VOL- : Switch      |      POWER : Confirm      |      VOL+ & VOL- : Flip Screen",
+        "VOL+ / VOL- : Switch     |     POWER : Confirm     |     VOL+ & VOL- : Flip & Save",
         3, TEXT_DIM);
 }
 
@@ -746,6 +779,117 @@ static EFI_GUID gEfiGopGuid = {
 static EFI_GUID gEfiSimpleTextInputGuid = {
     0x387477C1U, 0x69C7U, 0x11D2U, {0x8EU, 0x39U, 0x00U, 0xA0U, 0xC9U, 0x69U, 0x72U, 0x3BU}
 };
+static EFI_GUID gEfiLoadedImageGuid = {
+    0x5B1B31A1U, 0x9562U, 0x11D2U, {0x8EU, 0x3FU, 0x00U, 0xA0U, 0xC9U, 0x69U, 0x72U, 0x3BU}
+};
+static EFI_GUID gEfiSimpleFileSystemGuid = {
+    0x964E5B22U, 0x6459U, 0x11D2U, {0x8EU, 0x39U, 0x00U, 0xA0U, 0xC9U, 0x69U, 0x72U, 0x3BU}
+};
+
+static CHAR16 kRotCfgPath[] = {
+    '\\','E','F','I','\\','U','n','i','X','N','U','\\','b','a','l','d','u','r','_','g','u','i','.','c','f','g', 0
+};
+static CHAR16 kUniXnuTomlPath[] = {
+    '\\','E','F','I','\\','U','n','i','X','N','U','\\','u','n','i','x','n','u','.','t','o','m','l', 0
+};
+
+static EFI_FILE_PROTOCOL *open_esp_root(EFI_HANDLE img, EFI_SYSTEM_TABLE *st) {
+    if (!st || !st->BootServices) return NULL;
+    EFI_BOOT_SERVICES *bs = st->BootServices;
+
+    /* 1. Fast path: ImageHandle -> LoadedImage -> DeviceHandle -> SimpleFileSystem */
+    if (img && bs->HandleProtocol) {
+        EFI_LOADED_IMAGE_PROTOCOL *li = NULL;
+        if (!EFI_ERROR(bs->HandleProtocol(img, &gEfiLoadedImageGuid, (void **)&li)) &&
+            li && li->DeviceHandle) {
+            EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *sfs = NULL;
+            if (!EFI_ERROR(bs->HandleProtocol(li->DeviceHandle, &gEfiSimpleFileSystemGuid, (void **)&sfs)) &&
+                sfs && sfs->OpenVolume) {
+                EFI_FILE_PROTOCOL *root = NULL;
+                if (!EFI_ERROR(sfs->OpenVolume(sfs, &root)) && root) {
+                    return root;
+                }
+            }
+        }
+    }
+
+    /* 2. Fallback: scan all SimpleFileSystem volumes for \EFI\UniXNU\unixnu.toml */
+    if (bs->LocateHandleBuffer && bs->HandleProtocol) {
+        EFI_HANDLE *handles = NULL;
+        UINTN count = 0;
+        if (!EFI_ERROR(bs->LocateHandleBuffer(ByProtocol, &gEfiSimpleFileSystemGuid, NULL, &count, &handles)) && handles) {
+            EFI_FILE_PROTOCOL *found = NULL;
+            for (UINTN i = 0; i < count; i++) {
+                EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *sfs = NULL;
+                if (EFI_ERROR(bs->HandleProtocol(handles[i], &gEfiSimpleFileSystemGuid, (void **)&sfs)) || !sfs || !sfs->OpenVolume) {
+                    continue;
+                }
+                EFI_FILE_PROTOCOL *root = NULL;
+                if (EFI_ERROR(sfs->OpenVolume(sfs, &root)) || !root || !root->Open) {
+                    continue;
+                }
+                EFI_FILE_PROTOCOL *probe = NULL;
+                if (!EFI_ERROR(root->Open(root, &probe, kUniXnuTomlPath, EFI_FILE_MODE_READ, 0)) && probe) {
+                    if (probe->Close) probe->Close(probe);
+                    found = root;
+                    break;
+                }
+                if (root->Close) root->Close(root);
+            }
+            if (bs->FreePool) bs->FreePool(handles);
+            if (found) return found;
+        }
+    }
+    return NULL;
+}
+
+/* Returns 1 (270 CW), 2 (90 CW), or 0 if not saved/unreadable */
+static int load_saved_rotation(EFI_HANDLE img, EFI_SYSTEM_TABLE *st) {
+    EFI_FILE_PROTOCOL *root = open_esp_root(img, st);
+    if (!root) return 0;
+
+    int mode = 0;
+    EFI_FILE_PROTOCOL *f = NULL;
+    if (root->Open && !EFI_ERROR(root->Open(root, &f, kRotCfgPath, EFI_FILE_MODE_READ, 0)) && f) {
+        uint8_t buf[16];
+        UINTN sz = sizeof(buf) - 1;
+        memset(buf, 0, sizeof(buf));
+        if (f->Read && !EFI_ERROR(f->Read(f, &sz, buf)) && sz >= 5) {
+            if (buf[0] == 'r' && buf[1] == 'o' && buf[2] == 't' && buf[3] == '=') {
+                if (buf[4] == '1') mode = 1;
+                else if (buf[4] == '2') mode = 2;
+            }
+        }
+        if (f->Close) f->Close(f);
+    }
+    if (root->Close) root->Close(root);
+    return mode;
+}
+
+/* Returns 1 on successful write+flush to ESP, 0 otherwise */
+static int save_rotation(EFI_HANDLE img, EFI_SYSTEM_TABLE *st, int rot_mode) {
+    if (rot_mode != 1 && rot_mode != 2) return 0;
+    EFI_FILE_PROTOCOL *root = open_esp_root(img, st);
+    if (!root) return 0;
+
+    int ok = 0;
+    EFI_FILE_PROTOCOL *f = NULL;
+    if (root->Open &&
+        !EFI_ERROR(root->Open(root, &f, kRotCfgPath,
+                              EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0)) && f) {
+        uint8_t data[6] = { 'r', 'o', 't', '=', (uint8_t)('0' + rot_mode), '\n' };
+        UINTN sz = sizeof(data);
+        if (f->SetPosition) (void)f->SetPosition(f, 0);
+        if (f->Write && !EFI_ERROR(f->Write(f, &sz, data)) && sz == sizeof(data)) {
+            if (f->Flush) (void)f->Flush(f);
+            ok = 1;
+        }
+        if (f->Close) f->Close(f);
+    }
+    if (ok && root->Flush) (void)root->Flush(root);
+    if (root->Close) root->Close(root);
+    return ok;
+}
 
 #define MAX_INPUTS 16
 
@@ -974,7 +1118,6 @@ static int baldur_power_on_usb30(EFI_SYSTEM_TABLE *st) {
 }
 
 EFI_STATUS EfiMain(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
-    (void)ImageHandle;
     if (!SystemTable || !SystemTable->BootServices) {
         return EFI_SUCCESS;
     }
@@ -1006,7 +1149,8 @@ EFI_STATUS EfiMain(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     cv.b_shift   = mask_shift(gop->Mode->Info->PixelInformation.BlueMask);
 
     if (cv.phys_w < cv.phys_h) {
-        cv.rot_mode = 1; /* 270° CW landscape matching sm8750-rotate=3 */
+        int saved_rot = load_saved_rotation(ImageHandle, SystemTable);
+        cv.rot_mode = (saved_rot == 1 || saved_rot == 2) ? saved_rot : 1; /* Default 270° CW landscape matching sm8750-rotate=3 */
         cv.log_w    = (int)cv.phys_h;
         cv.log_h    = (int)cv.phys_w;
     } else {
@@ -1067,11 +1211,19 @@ EFI_STATUS EfiMain(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                 chosen = selected;
                 break;
             } else if (key.ScanCode == SCAN_ESC) {
-                /* Flip 180 deg in case tablet is held inverted */
+                /* Flip 180 deg in case tablet is held inverted, and auto-save to ESP */
                 if (cv.rot_mode == 1) cv.rot_mode = 2;
                 else if (cv.rot_mode == 2) cv.rot_mode = 1;
+                int saved = save_rotation(ImageHandle, SystemTable, cv.rot_mode);
                 paused = 1;
                 draw_full_scene(&cv, selected, ticks_left, paused);
+                if (saved) {
+                    draw_status_banner(&cv,
+                        cv.rot_mode == 2 ? "Screen flipped 180 deg (auto-saved)" : "Screen restored (auto-saved)",
+                        0x34D399U);
+                } else {
+                    draw_status_banner(&cv, "Screen flipped (ESP save failed)", 0xFBBF24U);
+                }
                 continue;
             }
 
