@@ -42,3 +42,7 @@
 10. [跨设备无损剪贴板桥接（Mac-Y700原始格式与文件直传+AES加密）](./跨设备无损剪贴板桥接（Mac-Y700原始格式与文件直传+AES加密）/README.md)
     - 针对无 SEP 设备受 Apple IDS `VEN-PROD 6001` 阻断无法使用原生通用剪贴板（Universal Clipboard）的限制，提供零第三方依赖的纯原生 Swift（`AppKit` + `CryptoKit`）双向无损剪贴板桥接 `clip_bridge`（编译后 147 KB，RSS 5.5 MB，空闲单核 CPU ~0.10% / 0 网络发包）。
     - 支持全量 `NSPasteboardItem` 原始 UTI 字节级无损镜像与访达 `public.file-url` 原文件无损直传（解决粘贴只出 `aaa.jpeg` 文件名问题，实测 SHA-256 完全一致）；采用单条 AES-256-GCM 双向 TCP 长连接（Mac 客户端主动连平板服务端），规避 macOS 27 未签名 CLI 出站局域网 `errno=65` 拦截。
+
+11. [解决GPU占用遥测缺失（AGXAccelerator补齐PerformanceStatistics字典）](./解决GPU占用遥测缺失（AGXAccelerator补齐PerformanceStatistics字典）/README.md)
+    - 实机 SSH 确认 `AGXAccelerator` 底层硬件遥测 `BaldurGpuBusyPct` / `BaldurGpuFreqMhz` / `BaldurGpuTempDeciC` 均实时更新，但因驱动缺失标准 `PerformanceStatistics` 字典，导致官方活动监视器与 Status Trio 均无法显示 GPU 占用。
+    - 提供 `BaldurAgxAccelerator.cpp` 内核补丁（在 `serializeProperties()` 与 `copyProperty()` 双路径动态发布 `Device/Renderer/Tiler Utilization %` 及 `GPU Activity(%)`），已提交上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#18](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/18)）。
