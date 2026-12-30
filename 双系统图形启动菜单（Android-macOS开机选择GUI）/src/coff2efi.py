@@ -88,7 +88,7 @@ def link_coff_to_efi(obj_path: str, out_path: str, entry_name: str = "EfiMain"):
         vsz, va, rsz, rptr, relptr, _, nrel, _, schars = struct.unpack_from("<IIIIIIHHI", buf, o + 8)
         if schars & 0x01000000:  # LNK_NRELOC_OVFL
             raise ValueError(f"Section {name} has overflow relocations (not supported)")
-        raw = bytearray(buf[rptr:rptr + rsz]) if rptr and rsz else bytearray(vsz)
+        raw = bytearray(buf[rptr:rptr + rsz]) if rptr and rsz else bytearray(max(vsz, rsz))
         rels = []
         for r in range(nrel):
             ro = relptr + r * 10
