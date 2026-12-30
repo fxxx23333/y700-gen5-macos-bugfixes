@@ -46,3 +46,6 @@
 11. [解决GPU占用遥测缺失（AGXAccelerator补齐PerformanceStatistics字典）](./解决GPU占用遥测缺失（AGXAccelerator补齐PerformanceStatistics字典）/README.md)
     - 实机 SSH 确认 `AGXAccelerator` 底层硬件遥测 `BaldurGpuBusyPct` / `BaldurGpuFreqMhz` / `BaldurGpuTempDeciC` 均实时更新，但因驱动缺失标准 `PerformanceStatistics` 字典，导致官方活动监视器与 Status Trio 均无法显示 GPU 占用。
     - 提供 `BaldurAgxAccelerator.cpp` 内核补丁（在 `serializeProperties()` 与 `copyProperty()` 双路径动态发布 `Device/Renderer/Tiler Utilization %` 及 `GPU Activity(%)`），已提交上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#18](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/18)）。
+12. [解决AppleMusic无法在线播放（禁用HLS回退256kbpsAAC）](./解决AppleMusic无法在线播放（禁用HLS回退256kbpsAAC）/README.md)
+    - 参考一加平板 2 Pro（`yzddmr6/onepluspad-2pro-macos#1053`），定位无 SEP 硬件下 `Music.app` 默认 HLS 串流因 `mobileactivationd` 禁用导致 `lskdd` 报 `-42765` 的根因。
+    - 实机 SSH 验证写入 `com.apple.Music noHLS=true` 后自动回退渐进式 **256 kbps AAC（`.plus.aac.a.m4p`）** 并经 `FigCPEFP` / `fairplayd` 正常解码出声（`FIRST AUDIO FRAME`，进度连续推进，保留完整订阅校验；无损/杜比仍受限于 HLS）。已提交上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#40](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/40)）。
