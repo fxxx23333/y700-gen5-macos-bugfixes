@@ -49,3 +49,6 @@
 12. [解决AppleMusic无法在线播放（禁用HLS回退256kbpsAAC）](./解决AppleMusic无法在线播放（禁用HLS回退256kbpsAAC）/README.md)
     - 参考一加平板 2 Pro（`yzddmr6/onepluspad-2pro-macos#1053`），定位无 SEP 硬件下 `Music.app` 默认 HLS 串流因 `mobileactivationd` 禁用导致 `lskdd` 报 `-42765` 的根因。
     - 实机 SSH 验证写入 `com.apple.Music noHLS=true` 后自动回退渐进式 **256 kbps AAC（`.plus.aac.a.m4p`）** 并经 `FigCPEFP` / `fairplayd` 正常解码出声（`FIRST AUDIO FRAME`，进度连续推进，保留完整订阅校验；无损/杜比仍受限于 HLS）。已提交上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#40](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/40)）。
+13. [解决MacBook扩展屏幕到Y700黑屏（关闭AVConference-UDP与444协商）](./解决MacBook扩展屏幕到Y700黑屏（关闭AVConference-UDP与444协商）/README.md)
+    - 双端实时日志定位：macOS 27.0.1 发送端默认走 `APEndpointStreamScreenUDP` 并强制编码 `HEVC_Main444_AutoLevel`（忽略平板 `receiverSupports444=false`），而 Y700 Iris VPU 仅允许 HEVC profile `1/2/3` 与 AVC 8-bit 4:2:0，报 `-12910` 致 `decodedFrameCount=0`；且平板端关闭 `AVConfBasedMirroringReceiverAllowAllDevices` 会使本机 `DisplaysExt` 隐藏设备（`-6723 kCanceledErr`）。
+    - 提供双端一键脚本 `fix_airplay_mac_to_y700.sh`（平板保持 `hasUDPMirroringSupport` 并写 `receiverSupports444=false`，MacBook 切回经典 TCP `APEndpointStreamScreen` + 4:2:0 并重启）。实机验证 **`avc1` 硬解 `420f` `1662×1080`、`decoded 2036, dropped 0`、平均解码 `4 ms`、`black frames: 0`**。已提交上游 PR（[MiaM1ku/Y700-5th-Gen-macOS#41](https://github.com/MiaM1ku/Y700-5th-Gen-macOS/pull/41)）。
